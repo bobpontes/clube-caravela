@@ -61,4 +61,18 @@ class Address(models.Model):
     def __str__(self):
         return f"{self.street}, {self.number} - {self.city}/{self.state}"
 
-    
+
+class Family(models.Model):
+    address = models.ForeignKey(
+        Address,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="families",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Família {self.pk}"
