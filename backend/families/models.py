@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Guardian(models.Model):
@@ -76,3 +77,41 @@ class Family(models.Model):
 
     def __str__(self):
         return f"Família {self.pk}"
+
+class FamilyGuardian(models.Model):
+    family = models.ForeignKey(
+        Family,
+        on_delete=models.PROTECT,
+        related_name="guardian_links",
+    )
+
+    guardian = models.ForeignKey(
+        Guardian,
+        on_delete=models.PROTECT,
+        related_name="family_links",
+    )
+
+    is_primary = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    ended_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["family"],
+                condition=Q(
+                    is_primary=True,
+                    ended_at__isnull=True,
+                ),
+                name="unique_active_primary_guardian_per_family",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.guardian.full_name} - {self.family}"
