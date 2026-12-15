@@ -72,6 +72,8 @@ class Family(models.Model):
         related_name="families",
     )
 
+    is_active = models.BooleanField(default=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -110,6 +112,12 @@ class FamilyGuardian(models.Model):
                     ended_at__isnull=True,
                 ),
                 name="unique_active_primary_guardian_per_family",
+            ),
+
+            models.UniqueConstraint(
+                fields=["family", "guardian"],
+                condition=Q(ended_at__isnull=True),
+                name="unique_active_guardian_per_family",
             ),
         ]
 
