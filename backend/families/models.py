@@ -36,3 +36,29 @@ class Guardian(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    address = models.ForeignKey(
+        "Address",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="guardians",
+    )
+
+class Address(models.Model):
+    postal_code = models.CharField(max_length=8)
+    street = models.CharField(max_length=255)
+    number = models.CharField(max_length=20)
+    complement = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+    neighborhood = models.CharField(max_length=100)
+    city = models.CharField(max_length=100)
+    state = models.CharField(max_length=2)
+    country = models.CharField(max_length=100)
+
+    def __str__(self):
+        return f"{self.street}, {self.number} - {self.city}/{self.state}"
+
+    
