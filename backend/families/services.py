@@ -1,9 +1,19 @@
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from .models import Family, FamilyGuardian, Guardian
 
+def _lock_family_domain():
+    """
+    Acquires a transaction-level lock for family domain operations.
+    """
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(%s, %s)",
+            [73142, 1],
+        )
 
 @transaction.atomic
 def create_family(
@@ -14,6 +24,7 @@ def create_family(
     """
     Creates a family with its primary guardian atomically.
     """
+    _lock_family_domain()
 
     if not isinstance(guardian, Guardian) or guardian.pk is None:
         raise ValidationError(
@@ -42,6 +53,8 @@ def set_primary_guardian(
     """
     Sets an existing active family guardian as the primary guardian.
     """
+
+    _lock_family_domain()
 
     locked_family = Family.objects.select_for_update().get(
         pk=family.pk,
@@ -85,6 +98,7 @@ def end_guardian_link(
     """
     Ends an active guardian link with a family.
     """
+    _lock_family_domain()
 
     locked_family = Family.objects.select_for_update().get(
         pk=family.pk,
@@ -124,6 +138,8 @@ def deactivate_family(
     Deactivates a family without ending its guardian links.
     """
 
+    _lock_family_domain()
+
     locked_family = Family.objects.select_for_update().get(
         pk=family.pk,
     )
@@ -144,6 +160,7 @@ def activate_family(
     """
     Activates a family if it has exactly one active primary guardian.
     """
+    _lock_family_domain()
 
     locked_family = Family.objects.select_for_update().get(
         pk=family.pk,

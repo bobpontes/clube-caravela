@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from .services import (
@@ -292,3 +292,25 @@ class FamilyServicesTests(TestCase):
         activated_family = activate_family(family=family)
 
         self.assertTrue(activated_family.is_active)
+
+class FamilyDatabaseConstraintTests(TransactionTestCase):
+
+    def setUp(self):
+        self.guardian = Guardian.objects.create(
+            full_name="Maria da Silva",
+            phone="91988888888",
+            birth_date=date(1985, 3, 20),
+        )
+
+        self.family = create_family(
+            guardian=self.guardian,
+        )
+
+    def test_database_rejects_active_family_without_primary_guardian(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                FamilyGuardian.objects.filter(
+                    family=self.family,
+                    is_primary=True,
+                    ended_at__isnull=True,
+                ).update(is_primary=False)
