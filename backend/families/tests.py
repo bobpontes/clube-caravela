@@ -10,6 +10,8 @@ from .services import (
     create_family,
     set_primary_guardian,
     end_guardian_link,
+    deactivate_family,
+    activate_family,
 )
 from .models import Family, FamilyGuardian, Guardian
 
@@ -117,17 +119,36 @@ class FamilyServicesTests(TestCase):
                 guardian=unlinked_guardian,
             )
 
-    def test_cannot_change_primary_guardian_of_inactive_family(self):
+    def test_can_change_primary_guardian_of_inactive_family(self):
         family = create_family(guardian=self.guardian)
+
+        second_guardian = Guardian.objects.create(
+            full_name="Maria da Silva",
+            phone="91977777777",
+            birth_date=date(1992, 8, 20),
+        )
+
+        FamilyGuardian.objects.create(
+            family=family,
+            guardian=second_guardian,
+            is_primary=False,
+        )
 
         family.is_active = False
         family.save(update_fields=["is_active"])
 
-        with self.assertRaises(ValidationError):
-            set_primary_guardian(
-                family=family,
-                guardian=self.guardian,
-            )
+        new_primary = set_primary_guardian(
+            family=family,
+            guardian=second_guardian,
+        )
+
+        old_primary = FamilyGuardian.objects.get(
+            family=family,
+            guardian=self.guardian,
+        )
+
+        self.assertTrue(new_primary.is_primary)
+        self.assertFalse(old_primary.is_primary)
 
     def test_setting_same_primary_guardian_changes_nothing(self):
         family = create_family(guardian=self.guardian)
@@ -206,3 +227,68 @@ class FamilyServicesTests(TestCase):
                 family=family,
                 guardian=self.guardian,
             )
+
+    def test_deactivate_family_preserves_guardian_links(self):
+        family = create_family(guardian=self.guardian)
+
+        deactivated_family = deactivate_family(family=family)
+
+        guardian_link = FamilyGuardian.objects.get(
+            family=family,
+            guardian=self.guardian,
+        )
+
+        self.assertFalse(deactivated_family.is_active)
+        self.assertTrue(guardian_link.is_primary)
+        self.assertIsNone(guardian_link.ended_at)
+
+    def test_deactivate_already_inactive_family(self):
+        family = create_family(guardian=self.guardian)
+
+        family.is_active = False
+        family.save(update_fields=["is_active"])
+
+        deactivated_family = deactivate_family(family=family)
+
+        self.assertFalse(deactivated_family.is_active)
+
+    def test_activate_family_with_valid_primary_guardian(self):
+        family = create_family(guardian=self.guardian)
+
+        deactivate_family(family=family)
+
+        activated_family = activate_family(family=family)
+
+        self.assertTrue(activated_family.is_active)
+
+        guardian_link = FamilyGuardian.objects.get(
+            family=family,
+            guardian=self.guardian,
+        )
+
+        self.assertTrue(guardian_link.is_primary)
+        self.assertIsNone(guardian_link.ended_at)
+
+    def test_cannot_activate_family_without_primary_guardian(self):
+        family = create_family(guardian=self.guardian)
+
+        deactivate_family(family=family)
+
+        end_guardian_link(
+            family=family,
+            guardian=self.guardian,
+        )
+
+        with self.assertRaises(ValidationError):
+            activate_family(family=family)
+
+        family.refresh_from_db()
+
+        self.assertFalse(family.is_active)
+
+    def test_activate_already_active_family(self):
+        family = create_family(guardian=self.guardian)
+
+        activated_family = activate_family(family=family)
+
+        self.assertTrue(activated_family.is_active)

@@ -47,11 +47,6 @@ def set_primary_guardian(
         pk=family.pk,
     )
 
-    if not locked_family.is_active:
-        raise ValidationError(
-            "Cannot change the primary guardian of an inactive family."
-        )
-
     guardian_link = (
         FamilyGuardian.objects.select_for_update()
         .filter(
@@ -119,3 +114,56 @@ def end_guardian_link(
     guardian_link.save(update_fields=["ended_at", "updated_at"])
 
     return guardian_link
+
+@transaction.atomic
+def deactivate_family(
+    *,
+    family: Family,
+) -> Family:
+    """
+    Deactivates a family without ending its guardian links.
+    """
+
+    locked_family = Family.objects.select_for_update().get(
+        pk=family.pk,
+    )
+
+    if not locked_family.is_active:
+        return locked_family
+
+    locked_family.is_active = False
+    locked_family.save(update_fields=["is_active", "updated_at"])
+
+    return locked_family
+
+@transaction.atomic
+def activate_family(
+    *,
+    family: Family,
+) -> Family:
+    """
+    Activates a family if it has exactly one active primary guardian.
+    """
+
+    locked_family = Family.objects.select_for_update().get(
+        pk=family.pk,
+    )
+
+    if locked_family.is_active:
+        return locked_family
+
+    primary_guardians_count = FamilyGuardian.objects.filter(
+        family=locked_family,
+        is_primary=True,
+        ended_at__isnull=True,
+    ).count()
+
+    if primary_guardians_count != 1:
+        raise ValidationError(
+            "A family must have exactly one active primary guardian."
+        )
+
+    locked_family.is_active = True
+    locked_family.save(update_fields=["is_active", "updated_at"])
+
+    return locked_family
